@@ -285,6 +285,47 @@
       display: inline-block;
       min-width: 280px;
     }
+
+    /* 儲存機率記錄區 */
+.saved-prob-panel {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #ddd;
+}
+
+.saved-prob-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.saved-prob-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  background: #f7f9ff;
+  border-radius: 4px;
+  border: 1px solid #d0dcff;
+}
+
+.saved-prob-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-prob-text {
+  white-space: nowrap;
+  font-family: monospace;
+}
+
+.saved-prob-delete {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
   </style>
 </head>
 <body>
@@ -315,7 +356,7 @@
 
   <!-- 2. 牌組格子 + 類型命名 -->
   <div class="card">
-    <h2>2. 牌組表格（可點擊輸入英文字母）</h2>
+    <h2>2. 牌組表格（可點擊格子輸入英文字母，做為某單卡）</h2>
 
     <div class="deck-and-type-panel">
       <div class="deck-left">
@@ -338,8 +379,10 @@
   <!-- 3. 動作列表 -->
   <div class="card">
     <h2>3. 動作列表</h2>
-    <p>先在上面定義牌組，再新增下面的「抽牌」或「移除牌」動作。你可以拖曳每一個動作卡來調整執行順序。</p>
-
+    <p>
+      先在上面定義牌組，再新增下面的「抽牌」或「移除牌」動作。你可以拖曳每一個動作卡來調整執行順序。<br>
+      「移除牌動作」為做招過程會從牌組離開的牌數。
+    </p>
     <div>
       <button id="addDrawActionBtn">抽牌動作</button>
       <button id="addRemoveActionBtn">移除牌動作</button>
@@ -367,10 +410,18 @@
       模擬次數：
       <input id="simCount" type="number" value="10000" min="1" style="width:120px;">
       <button id="calcProbBtn">計算機率</button>
+      <button id="saveProbBtn">儲存機率</button>
     </div>
 
-    <p id="probResult">尚未計算</p>
+<p id="probResult">尚未計算</p>
+
+<div class="saved-prob-panel">
+  <h3 style="margin:4px 0;">機率記錄</h3>
+  <div id="savedProbList" class="saved-prob-list">
+    尚未儲存任何機率。
   </div>
+</div>
+
 
   <!-- 5. 動作執行結果 -->
   <div class="card">
@@ -1045,6 +1096,11 @@
     const simCountInput     = document.getElementById("simCount");
     const calcProbBtn       = document.getElementById("calcProbBtn");
     const probResult        = document.getElementById("probResult");
+    const saveProbBtn       = document.getElementById("saveProbBtn");
+    const savedProbList     = document.getElementById("savedProbList");
+
+    let lastProbInfo = null; // { prob, percent, success, simCount }
+
 
     function drawCountFromActions(actions) {
       return actions.filter(a => a.type === "draw").length;
@@ -1363,8 +1419,67 @@
 
       const prob = success / simCount;
       const percent = (prob * 100).toFixed(2);
-      probResult.textContent =
-        `估計機率：約 ${percent}% （${success} / ${simCount} 次模擬成功）`;
+
+      lastProbInfo = {
+        prob,
+        percent,
+        success,
+        simCount
+      };
+
+      function renderSavedProbEmpty() {
+  savedProbList.textContent = "尚未儲存任何機率。";
+}
+
+function handleSaveProbClick() {
+  if (!lastProbInfo) {
+    alert("請先按「計算機率」取得結果，再按「儲存機率」。");
+    return;
+  }
+
+  // 第一次存的時候，清掉預設文字
+  if (!savedProbList.querySelector(".saved-prob-row")) {
+    savedProbList.innerHTML = "";
+  }
+
+  const row = document.createElement("div");
+  row.className = "saved-prob-row";
+
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.className = "saved-prob-name";
+  nameInput.placeholder = "為這次情境命名（例如：開局展開成功）";
+
+  const textSpan = document.createElement("span");
+  textSpan.className = "saved-prob-text";
+  textSpan.textContent =
+    `約 ${lastProbInfo.percent}% （${lastProbInfo.success} / ${lastProbInfo.simCount} 次）`;
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.textContent = "刪除";
+  deleteBtn.className = "saved-prob-delete";
+  deleteBtn.addEventListener("click", () => {
+    row.remove();
+    if (!savedProbList.querySelector(".saved-prob-row")) {
+      renderSavedProbEmpty();
+    }
+  });
+
+  row.appendChild(nameInput);
+  row.appendChild(textSpan);
+  row.appendChild(deleteBtn);
+
+  savedProbList.appendChild(row);
+}
+
+// ⚠️ 重點：用 onclick，確保只有一個處理函式，不會綁成多個
+saveProbBtn.onclick = handleSaveProbClick;
+
+
+
+probResult.textContent =
+  `估計機率：約 ${percent}% （${success} / ${simCount} 次模擬成功）`;
+
     });
 
     /***********************
