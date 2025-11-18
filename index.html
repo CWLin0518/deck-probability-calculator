@@ -532,7 +532,7 @@
         return false;
       } else if (sum < N) {
         checkMsg.innerHTML =
-          `目前各種類合計 ${sum} 張，距離牌組總張數 ${N} 還差 ${N - sum} 張（將視為「未分類」）。`;
+          `目前各種類合計 ${sum} 張，距離牌組總張數 ${N} 還差 ${N - sum} 張（將視為「其他」）。`;
         return true;
       } else {
         checkMsg.textContent = "OK：各種類合計剛好等於牌組總張數。";
@@ -588,7 +588,7 @@
         cell.classList.add("cell", "editable");
         cell.setAttribute("contenteditable", "true");
         cell.dataset.index = index;
-        cell.dataset.colorKey = "未分類";
+        cell.dataset.colorKey = "其他";
         cell.style.backgroundColor = "#ffffff";
         cell.addEventListener("input", () => limitToOneLetter(cell));
         grid.appendChild(cell);
@@ -617,7 +617,7 @@
 
       const deck = [];
       cells.forEach((cell, idx) => {
-        const colorKey = cell.dataset.colorKey || "未分類";
+        const colorKey = cell.dataset.colorKey || "其他";
         const letter   = cell.textContent.trim().toUpperCase();
         deck.push({ id: idx, color: colorKey, letter });
       });
@@ -691,7 +691,7 @@
       cells.forEach(cell => {
         const letter = cell.textContent.trim().toUpperCase();
         if (!letter) return;
-        const colorKey = cell.dataset.colorKey || "未分類";
+        const colorKey = cell.dataset.colorKey || "其他";
         const key = colorKey + letter;
         typeSet.add(key);
       });
