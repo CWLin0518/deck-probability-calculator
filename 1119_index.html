@@ -1,0 +1,1844 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>牌組情境機率計算 v1</title>
+  <style>
+    :root {
+      --cell-width: 32px;           /* 所有表格格子的寬 */
+      --cell-height: 44.8px;        /* 32 * 1.4 */
+    }
+
+    body {
+      font-family: sans-serif;
+      max-width: 1000px;
+      margin: 20px auto;
+      line-height: 1.6;
+    }
+    h1 {
+      text-align: center;
+    }
+    .card {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      margin: 4px 0;
+    }
+    input[type="number"] {
+      width: 100px;
+    }
+    button {
+      margin-top: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    .warning {
+      color: #c00;
+      font-weight: bold;
+    }
+
+    /* ===== 顏色 / 種類設定區 ===== */
+    #colorConfigContainer {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .color-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+    }
+    .color-row input[type="text"] {
+      width: 80px;
+    }
+    .color-row input[type="color"] {
+      width: 40px;
+      padding: 0;
+      border: none;
+      background: none;
+    }
+    .color-row .color-count {
+      width: 70px;
+    }
+    .color-row-remove {
+      background-color: #f8d4d4;
+      border: 1px solid #c66;
+      border-radius: 4px;
+      padding: 2px 6px;
+      margin-top: 0;
+    }
+
+    /* ===== 牌組格子區（可編輯） ===== */
+    #gridContainer {
+      margin-top: 12px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 8px;
+      min-height: 60px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, var(--cell-width)); /* 一行 10 格 */
+      gap: 4px;
+    }
+    .cell {
+      border: 1px solid #aaa;
+      width: var(--cell-width);
+      height: var(--cell-height);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      user-select: text;
+      box-sizing: border-box;
+      font-size: 14px;
+    }
+    .cell.editable {
+      cursor: text;
+    }
+    .cell.editable[contenteditable="true"]:focus {
+      outline: 2px solid #000;
+    }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 14px;
+      flex-wrap: wrap;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .legend-color {
+      width: 16px;
+      height: 16px;
+      border: 1px solid #777;
+      box-sizing: border-box;
+    }
+
+    /* 牌組格子 + 類型命名面板 佈局 */
+    .deck-and-type-panel {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      margin-top: 8px;
+    }
+    .deck-left {
+      flex: 2;
+      min-width: 0;
+    }
+    .cardTypePanel {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 13px;
+      background-color: #fafafa;
+    }
+    .cardTypePanel h3 {
+      margin-top: 0;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+    .type-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    .type-base-label {
+      font-weight: bold;
+      min-width: 60px;
+      white-space: nowrap;
+    }
+    .type-custom-name {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* ===== 動作 / 情境 列表 UI ===== */
+    #actionsList {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .block {
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background-color: #f9f9f9;
+    }
+    .block-label {
+      font-weight: bold;
+    }
+    .block input[type="number"],
+    .block select {
+      width: auto;
+    }
+    .block-remove-btn {
+      margin-left: auto;
+      background-color: #f6d1d1;
+      border: 1px solid #c66;
+      border-radius: 4px;
+    }
+
+    /* ===== 情境區 ===== */
+    #conditionsRoot {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .scenario-wrapper {
+      border: 1px solid #aaa;
+      border-radius: 6px;
+      padding: 8px;
+      margin-top: 8px;
+      background-color: #fdfdfd; /* 預設，會被顏色 class 蓋過 */
+    }
+    .scenario-wrapper[draggable="true"] {
+      cursor: move;
+    }
+    /* 交錯顏色 */
+    .scenario-blue {
+      background-color: #e8f4ff;
+    }
+    .scenario-gray {
+      background-color: #f3f3f3;
+    }
+
+    .scenario-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .scenario-header .scenario-name {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .scenario-section {
+      border: 1px dashed #aaa;
+      border-radius: 6px;
+      padding: 8px;
+      margin-top: 6px;
+      background-color: #ffffff;
+    }
+    .scenario-title {
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+
+    .scenario-logic {
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    .scenario-logic label {
+      display: inline-flex;
+      align-items: center;
+      margin-right: 12px;
+      cursor: pointer;
+    }
+    .scenario-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .scenario-conditions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* ===== 結果區 ===== */
+    .result-section {
+      margin-top: 12px;
+    }
+    .result-title {
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .result-grid-container {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 8px;
+      min-height: 40px;
+    }
+    .result-grid .cell {
+      cursor: default;
+    }
+
+    /* 手牌：用 flex 一排大格子，中間用窄白格 "|" 分隔 */
+    .hand-wrapper {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .hand-wrapper .cell:not(.separator-cell) {
+      width: var(--cell-width);
+      height: var(--cell-height);
+    }
+    .separator-cell {
+      background-color: #ffffff;
+      width: 14px;
+      min-width: 14px;
+      height: var(--cell-height);
+      padding: 0;
+      font-weight: normal;
+    }
+
+    /* 機率結果文字高亮 */
+    #probResult {
+      margin-top: 8px;
+      font-weight: bold;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background-color: #e6f3ff;
+      border: 1px solid #8ab9ff;
+      display: inline-block;
+      min-width: 280px;
+    }
+
+    /* 儲存機率記錄區 */
+    .saved-prob-panel {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid #ddd;
+    }
+
+    .saved-prob-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .saved-prob-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 4px 6px;
+      background: #f7f9ff;
+      border-radius: 4px;
+      border: 1px solid #d0dcff;
+    }
+
+    .saved-prob-row-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .saved-prob-name {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .saved-prob-text {
+      white-space: nowrap;
+      font-family: monospace;
+    }
+
+    .saved-prob-delete {
+      margin-left: auto;
+      padding: 2px 6px;
+      font-size: 12px;
+    }
+
+    .saved-prob-scenarios {
+      font-size: 12px;
+      margin-left: 4px;
+    }
+
+    /* 新增情境按鈕：淺藍色 */
+    #addScenarioBtn {
+      background-color: #e0f1ff;
+      border: 1px solid #8ab9ff;
+      border-radius: 4px;
+    }
+    #addScenarioBtn:hover {
+      background-color: #d2e8ff;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>牌組情境機率計算 v1</h1>
+
+  <!-- 1. 牌組資訊 -->
+  <div class="card">
+    <h2>1. 牌組資訊</h2>
+
+    <label>牌組總張數：
+      <input id="deckSize" type="number" value="40" min="1">
+    </label>
+
+    <h3 style="margin-top:8px;">卡片顏色 / 種類設定</h3>
+    <p style="font-size:13px; margin-top:0;">
+      每一列代表一種卡片類別 <b>例如：動點</b>、<b>(紅)</b>、<b>10張</b>。
+      你也可以新增其他種類，並更改顏色。
+    </p>
+
+    <div id="colorConfigContainer"></div>
+    <button id="addColorBtn">新增牌型種類</button>
+
+    <p id="checkMsg" style="margin-top:8px;"></p>
+
+    <button id="generateBtn">生成牌組表格</button>
+    <button id="resetGridBtn">重設牌組表格（保留字母與命名）</button>
+  </div>
+
+  <!-- 2. 牌組表格 + 類型命名 -->
+  <div class="card">
+    <h2>2. 牌組表格（可點擊格子輸入英文字母，做為某單卡）</h2>
+
+    <div class="deck-and-type-panel">
+      <div class="deck-left">
+        <div id="legend" class="legend"></div>
+        <div id="gridContainer"></div>
+      </div>
+
+      <div id="typeNamePanel" class="cardTypePanel">
+        <h3>卡片類型命名</h3>
+        <p style="margin-top:0; margin-bottom:4px;">
+          單卡名稱
+        </p>
+        <div id="typeNameList" style="max-height:260px; overflow:auto;">
+          ---
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 動作列表 -->
+  <div class="card">
+    <h2>3. 動作列表</h2>
+    <p>
+      先在上面定義牌組，再新增下面的「抽牌」或「移除牌」動作。你可以拖曳每一個動作卡來調整執行順序。<br>
+      「移除牌動作」為做招過程會從牌組離開的牌數。
+    </p>
+    <div>
+      <button id="addDrawActionBtn">抽牌動作</button>
+      <button id="addRemoveActionBtn">移除牌動作</button>
+    </div>
+
+    <div id="actionsList"></div>
+  </div>
+
+  <!-- 4. 情境列表 -->
+  <div class="card">
+    <h2>4. 情境列表</h2>
+    <p>
+      按下「依抽牌動作建立情境區」會根據上方「抽牌」動作的次數，建立：<br>
+      第 1 次抽牌條件、第 2 次抽牌條件……。<br>
+      每一個「情境」底下，對每一次抽牌可以設定多個條件（且 / 或），<br>
+      只要該情境跨所有抽牌次數的條件都成立，就算該情境成功。<br>
+      多個情境之間取聯集：只要任一情境成功，就算「最終成功」。
+    </p>
+
+    <button id="buildScenariosBtn">依抽牌動作建立情境區（重置情境）</button>
+    <button id="addScenarioBtn">新增情境</button>
+
+    <div id="conditionsRoot"></div>
+
+    <div style="margin-top:12px;">
+      模擬次數：
+      <input id="simCount" type="number" value="10000" min="1" style="width:120px;">
+      <button id="calcProbBtn">計算機率</button>
+      <button id="saveProbBtn">儲存機率</button>
+    </div>
+
+    <p id="probResult">尚未計算</p>
+
+    <div class="saved-prob-panel">
+      <h3 style="margin:4px 0;">機率記錄</h3>
+      <div id="savedProbList" class="saved-prob-list">
+        尚未儲存任何機率。
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 動作執行結果 -->
+  <div class="card">
+    <h2>5. 動作執行結果</h2>
+    <p id="resultSummary">---</p>
+
+    <button id="runActionsBtn2">執行所有動作（單次樣本）</button>
+
+    <div class="result-section">
+      <div class="result-title">當前手牌（不同抽牌動作之間用窄白格「|」區隔）</div>
+      <div id="currentHandGrid" class="result-grid-container"></div>
+    </div>
+  </div>
+
+  <script>
+    /***********************
+     * 顏色 / 種類設定資料 *
+     ***********************/
+    const colorConfigContainer = document.getElementById("colorConfigContainer");
+    const addColorBtn          = document.getElementById("addColorBtn");
+    const legendContainer      = document.getElementById("legend");
+    const typeNameList         = document.getElementById("typeNameList");
+
+    let colorRowIdCounter = 0;
+    let colorConfigMap = {};   // key -> { name, color }
+    let cardTypeNameMap = {};  // typeKey -> customName（自訂名稱）
+
+    function createColorRow(config) {
+      const row = document.createElement("div");
+      row.className = "color-row";
+      row.dataset.rowId = String(colorRowIdCounter++);
+      const internalKey = config.key || ("k" + row.dataset.rowId);
+      row.dataset.key = internalKey;
+
+      const nameLabel = document.createElement("span");
+      nameLabel.textContent = "名稱";
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "color-name";
+      nameInput.value = config.name || "";
+
+      const colorInput = document.createElement("input");
+      colorInput.type = "color";
+      colorInput.className = "color-code";
+      colorInput.value = config.color || "#ffffff";
+
+      const countLabel = document.createElement("span");
+      countLabel.textContent = "張數";
+
+      const countInput = document.createElement("input");
+      countInput.type = "number";
+      countInput.min  = "0";
+      countInput.value = config.count != null ? config.count : "0";
+      countInput.className = "color-count";
+
+      const removeBtn = document.createElement("button");
+      removeBtn.textContent = "刪除";
+      removeBtn.className   = "color-row-remove";
+      removeBtn.addEventListener("click", () => {
+        row.remove();
+        validateCounts();
+        renderLegend();
+        updateTypeNamingPanel();
+      });
+
+      row.appendChild(nameLabel);
+      row.appendChild(nameInput);
+      row.appendChild(colorInput);
+      row.appendChild(countLabel);
+      row.appendChild(countInput);
+      row.appendChild(removeBtn);
+
+      [nameInput, colorInput, countInput].forEach(inp => {
+        inp.addEventListener("input", () => {
+          validateCounts();
+          renderLegend();
+          updateTypeNamingPanel();
+        });
+      });
+
+      return row;
+    }
+
+    function getColorConfigsFromUI() {
+      const rows = colorConfigContainer.querySelectorAll(".color-row");
+      const configs = [];
+      rows.forEach(row => {
+        const key   = row.dataset.key || ("k" + row.dataset.rowId);
+        const name  = row.querySelector(".color-name").value.trim() || "";
+        const color = row.querySelector(".color-code").value || "#ffffff";
+        const count = parseInt(row.querySelector(".color-count").value, 10) || 0;
+        configs.push({ key, name, color, count });
+      });
+      return configs;
+    }
+
+    function refreshColorConfigMap() {
+      const configs = getColorConfigsFromUI();
+      colorConfigMap = {};
+      configs.forEach(cfg => {
+        colorConfigMap[cfg.key] = { name: cfg.name, color: cfg.color };
+      });
+    }
+
+    function renderLegend() {
+      const configs = getColorConfigsFromUI();
+      legendContainer.innerHTML = "";
+      configs.forEach(cfg => {
+        const item = document.createElement("div");
+        item.className = "legend-item";
+        const colorBox = document.createElement("div");
+        colorBox.className = "legend-color";
+        colorBox.style.backgroundColor = cfg.color;
+        const text = document.createElement("span");
+        text.textContent = cfg.name || cfg.key;
+        item.appendChild(colorBox);
+        item.appendChild(text);
+        legendContainer.appendChild(item);
+      });
+    }
+
+    // 預設四種顏色種類
+    const defaultColorConfigs = [
+      { key: "紅",   name: "動點", color: "#ffdddd", count: 10 },
+      { key: "橘黃", name: "補點", color: "#ffe9cc", count: 10 },
+      { key: "紫",   name: "手坑", color: "#f1ddff", count: 10 },
+      { key: "灰",   name: "廢件", color: "#eeeeee", count: 10 },
+    ];
+    defaultColorConfigs.forEach(cfg => {
+      colorConfigContainer.appendChild(createColorRow(cfg));
+    });
+
+    addColorBtn.addEventListener("click", () => {
+      colorConfigContainer.appendChild(
+        createColorRow({ key: "", name: "", color: "#ffffff", count: 0 })
+      );
+      validateCounts();
+      renderLegend();
+      updateTypeNamingPanel();
+    });
+
+    /***********************
+     * 牌組設定 & 格子生成 *
+     ***********************/
+    const deckSizeInput = document.getElementById("deckSize");
+    const checkMsg      = document.getElementById("checkMsg");
+    const generateBtn   = document.getElementById("generateBtn");
+    const resetGridBtn  = document.getElementById("resetGridBtn");
+    const gridContainer = document.getElementById("gridContainer");
+
+    function validateCounts() {
+      const N = parseInt(deckSizeInput.value, 10) || 0;
+      const configs = getColorConfigsFromUI();
+      const sum = configs.reduce((s, c) => s + c.count, 0);
+
+      if (sum > N) {
+        checkMsg.innerHTML =
+          '<span class="warning">警告：各種類張數加總超過牌組總張數！</span>';
+        return false;
+      } else if (sum < N) {
+        checkMsg.innerHTML =
+          `目前各種類合計 ${sum} 張，距離牌組總張數 ${N} 還差 ${N - sum} 張（將視為「其他」）。`;
+        return true;
+      } else {
+        checkMsg.textContent = "OK：各種類合計剛好等於牌組總張數。";
+        return true;
+      }
+    }
+
+    function limitToOneLetter(cell) {
+      let text = cell.textContent.toUpperCase().replace(/[^A-Z]/g, "");
+      if (text.length > 1) text = text.charAt(text.length - 1);
+      cell.textContent = text;
+      updateTypeNamingPanel();
+    }
+
+    function buildGrid(preserveLetters) {
+      const ok = validateCounts();
+      if (!ok) return;
+
+      const N = parseInt(deckSizeInput.value, 10) || 0;
+      const configs = getColorConfigsFromUI();
+
+      let oldLetters = [];
+      if (preserveLetters) {
+        const oldCells = gridContainer.querySelectorAll(".cell");
+        oldCells.forEach(cell => {
+          oldLetters.push(cell.textContent.trim().toUpperCase());
+        });
+      }
+
+      gridContainer.innerHTML = "";
+
+      if (N <= 0) {
+        gridContainer.textContent = "請先設定合理的牌組總張數。";
+        typeNameList.textContent = "---";
+        return;
+      }
+
+      refreshColorConfigMap();
+      renderLegend();
+
+      const grid = document.createElement("div");
+      grid.className = "grid";
+
+      let index = 0;
+
+      configs.forEach(cfg => {
+        for (let i = 0; i < cfg.count && index < N; i++, index++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell", "editable");
+          cell.setAttribute("contenteditable", "true");
+          cell.dataset.index = index;
+          cell.dataset.colorKey = cfg.key;
+          cell.style.backgroundColor = cfg.color;
+          cell.addEventListener("input", () => limitToOneLetter(cell));
+
+          if (preserveLetters && oldLetters[index]) {
+            cell.textContent = oldLetters[index];
+          }
+
+          grid.appendChild(cell);
+        }
+      });
+
+      while (index < N) {
+        const cell = document.createElement("div");
+        cell.classList.add("cell", "editable");
+        cell.setAttribute("contenteditable", "true");
+        cell.dataset.index = index;
+        cell.dataset.colorKey = "其他";
+        cell.style.backgroundColor = "#ffffff";
+        cell.addEventListener("input", () => limitToOneLetter(cell));
+
+        if (preserveLetters && oldLetters[index]) {
+          cell.textContent = oldLetters[index];
+        }
+
+        grid.appendChild(cell);
+        index++;
+      }
+
+      gridContainer.appendChild(grid);
+      updateTypeNamingPanel();
+    }
+
+    generateBtn.addEventListener("click", () => buildGrid(false));
+    resetGridBtn.addEventListener("click",  () => buildGrid(true));
+
+    deckSizeInput.addEventListener("input", () => {
+      validateCounts();
+    });
+    validateCounts();
+    renderLegend();
+
+    /***********************
+     * 牌組 → 狀態（卡片陣列）
+     ***********************/
+    function buildInitialStateFromGrid() {
+      const cells = gridContainer.querySelectorAll(".cell");
+      if (cells.length === 0) {
+        alert("請先按「生成牌組表格」。");
+        return null;
+      }
+
+      const deck = [];
+      cells.forEach((cell, idx) => {
+        const colorKey = cell.dataset.colorKey || "其他";
+        const letter   = cell.textContent.trim().toUpperCase();
+        deck.push({ id: idx, color: colorKey, letter });
+      });
+
+      return {
+        deck,
+        handGroups: [],
+        removed: []
+      };
+    }
+
+    function getCardTypesFromGrid() {
+      const state = buildInitialStateFromGrid();
+      if (!state) return [];
+      const typeSet = new Set();
+      state.deck.forEach(card => {
+        const key = typeKey(card);
+        typeSet.add(key);
+      });
+      return Array.from(typeSet);
+    }
+
+    function typeKey(card) {
+      return card.color + (card.letter ? card.letter : "");
+    }
+
+    // 「原始」名稱：顏色名稱 + 字母，不吃自訂名字
+    function typeKeyToBaseLabel(key) {
+      let letter = "";
+      let colorKey = key;
+      const m = key.match(/[A-Z]$/);
+      if (m) {
+        letter = m[0];
+        colorKey = key.slice(0, -1);
+      }
+      const cfg = colorConfigMap[colorKey];
+      const base = (cfg && cfg.name) ? cfg.name : colorKey;
+      return base + (letter || "");
+    }
+
+    // UI 顯示名稱：若有自訂名則優先用自訂名
+    function typeKeyToLabel(key) {
+      if (cardTypeNameMap[key]) return cardTypeNameMap[key];
+      return typeKeyToBaseLabel(key);
+    }
+
+    function getTypeMaxCount(typeKeyStr) {
+      const state = buildInitialStateFromGrid();
+      if (!state) return 0;
+      let cnt = 0;
+      state.deck.forEach(card => {
+        if (typeKey(card) === typeKeyStr) cnt++;
+      });
+      return cnt;
+    }
+
+    /***********************
+     * 類型命名面板相關
+     ***********************/
+    function updateTypeNamingPanel() {
+      if (!typeNameList) return;
+      typeNameList.innerHTML = "";
+
+      const cells = gridContainer.querySelectorAll(".cell");
+      if (!cells.length) {
+        typeNameList.textContent = "目前尚未在牌組中輸入任何字母。";
+        return;
+      }
+
+      const typeSet = new Set();
+      cells.forEach(cell => {
+        const letter = cell.textContent.trim().toUpperCase();
+        if (!letter) return;
+        const colorKey = cell.dataset.colorKey || "其他";
+        const key = colorKey + letter;
+        typeSet.add(key);
+      });
+
+      const types = Array.from(typeSet);
+      if (types.length === 0) {
+        typeNameList.textContent = "---";
+        refreshAllTypeSelectLabels();
+        return;
+      }
+
+      refreshColorConfigMap();
+
+      types.forEach(key => {
+        const row = document.createElement("div");
+        row.className = "type-row";
+        row.dataset.typeKey = key;
+
+        const baseLabel = document.createElement("span");
+        baseLabel.className = "type-base-label";
+        baseLabel.textContent = typeKeyToBaseLabel(key);
+
+        const arrow = document.createElement("span");
+        arrow.textContent = "→";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "type-custom-name";
+        input.placeholder = "自訂名稱（選單顯示用）";
+        input.value = cardTypeNameMap[key] || "";
+
+        input.addEventListener("input", () => {
+          cardTypeNameMap[key] = input.value.trim();
+          refreshAllTypeSelectLabels();
+        });
+
+        row.appendChild(baseLabel);
+        row.appendChild(arrow);
+        row.appendChild(input);
+        typeNameList.appendChild(row);
+      });
+
+      refreshAllTypeSelectLabels();
+    }
+
+    function refreshAllTypeSelectLabels() {
+      const selects = document.querySelectorAll(".action-remove-type, .cond-type");
+      selects.forEach(sel => {
+        Array.from(sel.options).forEach(opt => {
+          if (!opt.value) return;
+          opt.textContent = typeKeyToLabel(opt.value);
+        });
+      });
+    }
+
+    /***********************
+     * 抽牌、移除牌 引擎    *
+     ***********************/
+    function cloneState(state) {
+      return {
+        deck: state.deck.slice(),
+        handGroups: state.handGroups.map(g => g.slice()),
+        removed: state.removed.slice()
+      };
+    }
+
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function applyDraw(state, n) {
+      const newState = cloneState(state);
+      if (n <= 0 || newState.deck.length === 0) return newState;
+      shuffle(newState.deck);
+
+      const actual = Math.min(n, newState.deck.length);
+      const drawn = newState.deck.slice(0, actual);
+      newState.deck = newState.deck.slice(actual);
+      newState.handGroups.push(drawn);
+      return newState;
+    }
+
+    function applyRemove(state, targets) {
+      const newState = cloneState(state);
+      for (const key in targets) {
+        let need = targets[key];
+        if (need <= 0) continue;
+
+        const newDeck = [];
+        newState.deck.forEach(card => {
+          if (need > 0 && typeKey(card) === key) {
+            newState.removed.push(card);
+            need--;
+          } else {
+            newDeck.push(card);
+          }
+        });
+        newState.deck = newDeck;
+      }
+      return newState;
+    }
+
+    function runActions(initialState, actions) {
+      let state = cloneState(initialState);
+      for (const action of actions) {
+        if (action.type === "draw") {
+          state = applyDraw(state, action.n);
+        } else if (action.type === "remove") {
+          state = applyRemove(state, action.targets);
+        }
+      }
+      return state;
+    }
+
+    /***********************
+     * 動作列表 UI          *
+     ***********************/
+    const actionsList        = document.getElementById("actionsList");
+    const addDrawActionBtn   = document.getElementById("addDrawActionBtn");
+    const addRemoveActionBtn = document.getElementById("addRemoveActionBtn");
+    const runActionsBtn2     = document.getElementById("runActionsBtn2");
+
+    function createDrawActionBlock() {
+      const block = document.createElement("div");
+      block.className = "block";
+      block.dataset.type = "draw";
+      block.setAttribute("draggable", "true");
+
+      const label   = document.createElement("span");
+      label.className = "block-label";
+      label.textContent = "抽牌";
+
+      const text1   = document.createElement("span");
+      text1.textContent = "抽";
+
+      const inputN  = document.createElement("input");
+      inputN.type = "number";
+      inputN.min  = "0";
+      inputN.value = "5";
+      inputN.className = "action-draw-n";
+
+      const text2   = document.createElement("span");
+      text2.textContent = "張（執行前會先洗牌）";
+
+      const removeBtn = document.createElement("button");
+      removeBtn.textContent = "刪除此動作";
+      removeBtn.className   = "block-remove-btn";
+      removeBtn.addEventListener("click", () => block.remove());
+
+      block.appendChild(label);
+      block.appendChild(text1);
+      block.appendChild(inputN);
+      block.appendChild(text2);
+      block.appendChild(removeBtn);
+
+      return block;
+    }
+
+    function createRemoveActionBlock() {
+      const block = document.createElement("div");
+      block.className = "block";
+      block.dataset.type = "remove";
+      block.setAttribute("draggable", "true");
+
+      refreshColorConfigMap();
+      const types = getCardTypesFromGrid();
+      if (types.length === 0) {
+        alert("目前沒有可用的牌類（請先生成牌組表格並填入顏色/英文字母）。");
+      }
+
+      const label   = document.createElement("span");
+      label.className = "block-label";
+      label.textContent = "移除牌";
+
+      const text1   = document.createElement("span");
+      text1.textContent = "從牌組移除";
+
+      const select  = document.createElement("select");
+      select.className = "action-remove-type";
+
+      if (types.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "（無牌類）";
+        select.appendChild(opt);
+      } else {
+        types.forEach(t => {
+          const opt = document.createElement("option");
+          opt.value = t;
+          opt.textContent = typeKeyToLabel(t);
+          select.appendChild(opt);
+        });
+      }
+
+      const inputCount = document.createElement("input");
+      inputCount.type = "number";
+      inputCount.min  = "0";
+      inputCount.value = "1";
+      inputCount.className = "action-remove-count";
+
+      const text2   = document.createElement("span");
+      text2.textContent = "張";
+
+      const removeBtn = document.createElement("button");
+      removeBtn.textContent = "刪除此動作";
+      removeBtn.className   = "block-remove-btn";
+      removeBtn.addEventListener("click", () => block.remove());
+
+      block.appendChild(label);
+      block.appendChild(text1);
+      block.appendChild(select);
+      block.appendChild(inputCount);
+      block.appendChild(text2);
+      block.appendChild(removeBtn);
+
+      function updateRemoveMax() {
+        const key = select.value;
+        const max = key ? getTypeMaxCount(key) : 0;
+        inputCount.max = max;
+        if (parseInt(inputCount.value, 10) > max) {
+          inputCount.value = max;
+        }
+      }
+      select.addEventListener("change", updateRemoveMax);
+      inputCount.addEventListener("input", updateRemoveMax);
+      updateRemoveMax();
+
+      return block;
+    }
+
+    addDrawActionBtn.addEventListener("click", () => {
+      actionsList.appendChild(createDrawActionBlock());
+    });
+    addRemoveActionBtn.addEventListener("click", () => {
+      actionsList.appendChild(createRemoveActionBlock());
+    });
+
+    function collectActionsFromUI() {
+      const blocks = actionsList.querySelectorAll(".block");
+      const actions = [];
+
+      blocks.forEach(block => {
+        const type = block.dataset.type;
+        if (type === "draw") {
+          const nInput = block.querySelector(".action-draw-n");
+          let n = parseInt(nInput.value, 10);
+          if (isNaN(n) || n < 0) n = 0;
+          actions.push({ type: "draw", n });
+        } else if (type === "remove") {
+          const select = block.querySelector(".action-remove-type");
+          const countInput = block.querySelector(".action-remove-count");
+          const key = select.value;
+          let k = parseInt(countInput.value, 10);
+          if (isNaN(k) || k < 0) k = 0;
+          const max = key ? getTypeMaxCount(key) : 0;
+          if (k > max) k = max;
+          if (key && k > 0) {
+            actions.push({ type: "remove", targets: { [key]: k } });
+          }
+        }
+      });
+
+      return actions;
+    }
+
+    /***********************
+     * 結果渲染             *
+     ***********************/
+    const resultSummary    = document.getElementById("resultSummary");
+    const currentHandGrid  = document.getElementById("currentHandGrid");
+
+    function colorKeyToStyle(key) {
+      const cfg = colorConfigMap[key];
+      return cfg ? cfg.color : "#ffffff";
+    }
+
+    function renderHandGroups(container, handGroups) {
+      container.innerHTML = "";
+      const total = handGroups.reduce((sum, g) => sum + g.length, 0);
+      if (total === 0) {
+        container.textContent = "（無）";
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "hand-wrapper";
+
+      handGroups.forEach((group, idx) => {
+        if (idx > 0) {
+          const sep = document.createElement("div");
+          sep.classList.add("cell", "separator-cell");
+          sep.textContent = "|";
+          wrapper.appendChild(sep);
+        }
+
+        group.forEach(card => {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          cell.style.backgroundColor = colorKeyToStyle(card.color);
+          cell.textContent = card.letter || "";
+          wrapper.appendChild(cell);
+        });
+      });
+
+      container.appendChild(wrapper);
+    }
+
+    function renderState(state) {
+      if (!state) {
+        resultSummary.textContent = "沒有結果。";
+        currentHandGrid.innerHTML = "";
+        return;
+      }
+
+      const deckCount = state.deck.length;
+      const handCount = state.handGroups.reduce((sum, g) => sum + g.length, 0);
+      const removedCount = state.removed.length;
+
+      resultSummary.textContent =
+        `剩餘牌組：${deckCount} 張｜手牌：${handCount} 張｜移除：${removedCount} 張`;
+
+      renderHandGroups(currentHandGrid, state.handGroups);
+    }
+
+    function handleRunActionsClick() {
+      const initial = buildInitialStateFromGrid();
+      if (!initial) return;
+
+      const actions = collectActionsFromUI();
+      if (actions.length === 0) {
+        alert("尚未新增任何動作。");
+        return;
+      }
+
+      refreshColorConfigMap();
+      const finalState = runActions(initial, actions);
+      renderState(finalState);
+    }
+
+    runActionsBtn2.addEventListener("click", handleRunActionsClick);
+
+    /***********************
+     * 情境列表 UI & 機率   *
+     ***********************/
+    const conditionsRoot    = document.getElementById("conditionsRoot");
+    const buildScenariosBtn = document.getElementById("buildScenariosBtn");
+    const addScenarioBtn    = document.getElementById("addScenarioBtn");
+    const simCountInput     = document.getElementById("simCount");
+    const calcProbBtn       = document.getElementById("calcProbBtn");
+    const probResult        = document.getElementById("probResult");
+    const saveProbBtn       = document.getElementById("saveProbBtn");
+    const savedProbList     = document.getElementById("savedProbList");
+
+    let lastProbInfo = null; // { overall:{...}, scenarios:[...], maxScenarioProb }
+
+    function drawCountFromActions(actions) {
+      return actions.filter(a => a.type === "draw").length;
+    }
+
+    function ordinalName(i) {
+      const n = i + 1;
+      return `第 ${n} 次抽牌條件`;
+    }
+
+    /** 建立單一條件 block（至少 / 恰好 / 沒有） */
+    function createConditionBlock(scenarioIndex, drawIndex, kind) {
+      const block = document.createElement("div");
+      block.className = "block";
+      block.dataset.kind = kind;
+      block.dataset.drawIndex = String(drawIndex);
+      block.dataset.scenarioIndex = String(scenarioIndex);
+      block.setAttribute("draggable", "true");
+
+      refreshColorConfigMap();
+      const types = getCardTypesFromGrid();
+      if (types.length === 0) {
+        alert("目前沒有可用的牌類（請先生成牌組表格並填入顏色/英文字母）。");
+      }
+
+      const label = document.createElement("span");
+      label.className = "block-label";
+      label.textContent = "情境條件";
+
+      const typeSpan = document.createElement("span");
+      if (kind === "atLeast") typeSpan.textContent = "至少";
+      if (kind === "exact")  typeSpan.textContent = "恰好";
+      if (kind === "none")   typeSpan.textContent = "沒有";
+
+      const inputN = document.createElement("input");
+      inputN.type = "number";
+      inputN.min  = "0";
+      inputN.value = (kind === "none") ? "0" : "1";
+      inputN.className = "cond-n";
+
+      const zhZhang = document.createElement("span");
+      zhZhang.textContent = "張";
+
+      if (kind === "none") {
+        inputN.disabled = true;
+        zhZhang.style.display = "none";
+      }
+
+      const ofSpan = document.createElement("span");
+      ofSpan.textContent = "的";
+
+      const select = document.createElement("select");
+      select.className = "cond-type";
+
+      if (types.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "（無牌類）";
+        select.appendChild(opt);
+      } else {
+        types.forEach(t => {
+          const opt = document.createElement("option");
+          opt.value = t;
+          opt.textContent = typeKeyToLabel(t);
+          select.appendChild(opt);
+        });
+      }
+
+      const tailSpan = document.createElement("span");
+      tailSpan.textContent = "在這次抽到的牌中";
+
+      const removeBtn = document.createElement("button");
+      removeBtn.textContent = "刪除此條件";
+      removeBtn.className   = "block-remove-btn";
+      removeBtn.addEventListener("click", () => block.remove());
+
+      block.appendChild(label);
+      block.appendChild(typeSpan);
+      if (kind !== "none") {
+        block.appendChild(inputN);
+        block.appendChild(zhZhang);
+      }
+      block.appendChild(ofSpan);
+      block.appendChild(select);
+      block.appendChild(tailSpan);
+      block.appendChild(removeBtn);
+
+      // 防呆：n 上限 = 該牌型在牌組中的張數
+      function updateCondMax() {
+        if (kind === "none") return;
+        const key = select.value;
+        const max = key ? getTypeMaxCount(key) : 0;
+        inputN.max = max;
+        if (parseInt(inputN.value, 10) > max) {
+          inputN.value = max;
+        }
+      }
+      select.addEventListener("change", updateCondMax);
+      inputN.addEventListener("input", updateCondMax);
+      updateCondMax();
+
+      return block;
+    }
+
+    /** 依現有順序，套用情境 wrapper 的交錯底色 */
+    function refreshScenarioWrapperColors() {
+      const wrappers = conditionsRoot.querySelectorAll(".scenario-wrapper");
+      wrappers.forEach((w, idx) => {
+        w.classList.remove("scenario-blue", "scenario-gray");
+        if (idx % 2 === 0) {
+          w.classList.add("scenario-blue");
+        } else {
+          w.classList.add("scenario-gray");
+        }
+      });
+    }
+
+    function enableScenarioWrapperDrag(wrapper) {
+      wrapper.setAttribute("draggable", "true");
+    }
+
+    /** 建立一個「情境」，裡面包含每一次抽牌的條件區塊 */
+    function createScenarioWrapper(index, drawCount) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "scenario-wrapper";
+      wrapper.dataset.scenarioIndex = String(index);
+
+      // 情境標題 + 名稱 + 刪除按鈕
+      const header = document.createElement("div");
+      header.className = "scenario-header";
+
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = `情境 ${index + 1}`;
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "scenario-name";
+      nameInput.placeholder = "情境說明（例：≥1紅 ≥1黃 ≥1紫）";
+
+      const removeBtn = document.createElement("button");
+      removeBtn.textContent = "刪除情境";
+      removeBtn.style.marginLeft = "auto";
+      removeBtn.addEventListener("click", () => {
+        wrapper.remove();
+        refreshScenarioWrapperColors();
+      });
+
+      header.appendChild(titleSpan);
+      header.appendChild(nameInput);
+      header.appendChild(removeBtn);
+      wrapper.appendChild(header);
+
+      // 每一次抽牌條件區
+      for (let i = 0; i < drawCount; i++) {
+        const section = document.createElement("div");
+        section.className = "scenario-section";
+        section.dataset.drawIndex = String(i);
+
+        const title = document.createElement("div");
+        title.className = "scenario-title";
+        title.textContent = ordinalName(i);
+
+        const logicDiv = document.createElement("div");
+        logicDiv.className = "scenario-logic";
+
+        const logicName = `logic-s${index}-d${i}`;
+
+        const andLabel = document.createElement("label");
+        const andRadio = document.createElement("input");
+        andRadio.type = "radio";
+        andRadio.name = logicName;
+        andRadio.value = "and";
+        andRadio.checked = true; // 預設 AND
+        andLabel.appendChild(andRadio);
+        andLabel.appendChild(document.createTextNode("且(AND)"));
+
+        const orLabel = document.createElement("label");
+        const orRadio = document.createElement("input");
+        orRadio.type = "radio";
+        orRadio.name = logicName;
+        orRadio.value = "or";
+        orLabel.appendChild(orRadio);
+        orLabel.appendChild(document.createTextNode("或(OR)"));
+
+        logicDiv.appendChild(andLabel);
+        logicDiv.appendChild(orLabel);
+
+        const btnRow = document.createElement("div");
+        btnRow.className = "scenario-buttons";
+
+        const condList = document.createElement("div");
+        condList.className = "scenario-conditions";
+
+        const btnAtLeast = document.createElement("button");
+        btnAtLeast.textContent = "至少 n 張 XX 牌";
+        btnAtLeast.addEventListener("click", () => {
+          const condBlock = createConditionBlock(index, i, "atLeast");
+          condList.appendChild(condBlock);
+        });
+
+        const btnExact = document.createElement("button");
+        btnExact.textContent = "恰好 n 張 XX 牌";
+        btnExact.addEventListener("click", () => {
+          const condBlock = createConditionBlock(index, i, "exact");
+          condList.appendChild(condBlock);
+        });
+
+        const btnNone = document.createElement("button");
+        btnNone.textContent = "沒有 XX 牌";
+        btnNone.addEventListener("click", () => {
+          const condBlock = createConditionBlock(index, i, "none");
+          condList.appendChild(condBlock);
+        });
+
+        btnRow.appendChild(btnAtLeast);
+        btnRow.appendChild(btnExact);
+        btnRow.appendChild(btnNone);
+
+        section.appendChild(title);
+        section.appendChild(logicDiv);
+        section.appendChild(btnRow);
+        section.appendChild(condList);
+        wrapper.appendChild(section);
+      }
+
+      enableScenarioWrapperDrag(wrapper);
+      return wrapper;
+    }
+
+    // 依抽牌動作重建情境（清空後建立一個情境）
+    buildScenariosBtn.addEventListener("click", () => {
+      const actions = collectActionsFromUI();
+      const drawCount = drawCountFromActions(actions);
+      if (drawCount === 0) {
+        alert("目前沒有任何抽牌動作，無法建立情境區。");
+        return;
+      }
+
+      conditionsRoot.innerHTML = "";
+      const scenario = createScenarioWrapper(0, drawCount);
+      conditionsRoot.appendChild(scenario);
+
+      refreshScenarioWrapperColors();
+      probResult.textContent = "情境區已建立，請設定各情境與條件。";
+      refreshAllTypeSelectLabels();
+    });
+
+    // 新增一個情境（不清空原本的）
+    addScenarioBtn.addEventListener("click", () => {
+      const actions = collectActionsFromUI();
+      const drawCount = drawCountFromActions(actions);
+      if (drawCount === 0) {
+        alert("目前沒有任何抽牌動作，先在上面新增抽牌動作。");
+        return;
+      }
+
+      const currentCount = conditionsRoot.querySelectorAll(".scenario-wrapper").length;
+      const scenario = createScenarioWrapper(currentCount, drawCount);
+      conditionsRoot.appendChild(scenario);
+      refreshScenarioWrapperColors();
+      refreshAllTypeSelectLabels();
+    });
+
+    /** 收集所有情境設定 */
+    function collectScenarios() {
+      const wrappers = conditionsRoot.querySelectorAll(".scenario-wrapper");
+      const scenarios = [];
+
+      wrappers.forEach((wrapper, idx) => {
+        const nameInput = wrapper.querySelector(".scenario-name");
+        const scenarioName = nameInput ? nameInput.value.trim() : "";
+        const sections = wrapper.querySelectorAll(".scenario-section");
+        const condsByDraw = [];
+
+        const sIndex = parseInt(wrapper.dataset.scenarioIndex, 10);
+        const scenarioIndexForName = Number.isNaN(sIndex) ? idx : sIndex;
+
+        sections.forEach(section => {
+          const drawIndex = parseInt(section.dataset.drawIndex, 10) || 0;
+          const logicRadio = section.querySelector(
+            `input[type="radio"][name="logic-s${scenarioIndexForName}-d${drawIndex}"]:checked`
+          );
+          const logic = logicRadio ? logicRadio.value : "and";
+
+          const blocks = section.querySelectorAll(".block");
+          const groupConds = [];
+          blocks.forEach(block => {
+            const kind = block.dataset.kind;
+            const select = block.querySelector(".cond-type");
+            const key = select.value;
+            let n = 0;
+            if (kind !== "none") {
+              const nInput = block.querySelector(".cond-n");
+              n = parseInt(nInput.value, 10);
+              if (isNaN(n) || n < 0) n = 0;
+              const max = key ? getTypeMaxCount(key) : 0;
+              if (n > max) n = max;
+            }
+            if (key) {
+              groupConds.push({ kind, key, n });
+            }
+          });
+
+          condsByDraw[drawIndex] = { logic, conds: groupConds };
+        });
+
+        scenarios.push({
+          name: scenarioName || `情境 ${idx + 1}`,
+          condsByDraw
+        });
+      });
+
+      return scenarios;
+    }
+
+    function countCardTypeInHand(hand, key) {
+      let count = 0;
+      hand.forEach(card => {
+        if (typeKey(card) === key) count++;
+      });
+      return count;
+    }
+
+    /** 判斷單一情境是否成立（跨所有抽牌次數） */
+    function checkScenario(state, scenario) {
+      const condsByDraw = scenario.condsByDraw || [];
+      for (let i = 0; i < condsByDraw.length; i++) {
+        const group = condsByDraw[i];
+        if (!group) continue;
+        const { logic, conds } = group;
+        if (!conds || conds.length === 0) continue;
+
+        const hand = state.handGroups[i] || [];
+
+        if (logic === "and") {
+          // 所有條件都要成立
+          for (const cond of conds) {
+            const cnt = countCardTypeInHand(hand, cond.key);
+            if (cond.kind === "atLeast") {
+              if (cnt < cond.n) return false;
+            } else if (cond.kind === "exact") {
+              if (cnt !== cond.n) return false;
+            } else if (cond.kind === "none") {
+              if (cnt !== 0) return false;
+            }
+          }
+        } else {
+          // "or"：至少一條成立
+          let ok = false;
+          for (const cond of conds) {
+            const cnt = countCardTypeInHand(hand, cond.key);
+            if (cond.kind === "atLeast" && cnt >= cond.n) {
+              ok = true; break;
+            } else if (cond.kind === "exact" && cnt === cond.n) {
+              ok = true; break;
+            } else if (cond.kind === "none" && cnt === 0) {
+              ok = true; break;
+            }
+          }
+          if (!ok) return false;
+        }
+      }
+      return true;
+    }
+
+    // 計算「所有情境的聯集」機率 & 各情境成功率
+    calcProbBtn.addEventListener("click", () => {
+      const initial = buildInitialStateFromGrid();
+      if (!initial) return;
+
+      const actions = collectActionsFromUI();
+      if (actions.length === 0) {
+        alert("請先設定至少一個動作。");
+        return;
+      }
+
+      const drawCount = drawCountFromActions(actions);
+      if (drawCount === 0) {
+        alert("沒有抽牌動作，無法計算情境機率。");
+        return;
+      }
+
+      const scenarios = collectScenarios();
+      if (scenarios.length === 0) {
+        alert("尚未建立任何情境。請先按「依抽牌動作建立情境區」，再新增條件。");
+        return;
+      }
+
+      const hasAnyCond = scenarios.some(sc =>
+        (sc.condsByDraw || []).some(g => g && g.conds && g.conds.length > 0)
+      );
+      if (!hasAnyCond) {
+        alert("尚未在任何情境中設定條件。");
+        return;
+      }
+
+      let simCount = parseInt(simCountInput.value, 10);
+      if (isNaN(simCount) || simCount <= 0) {
+        alert("請輸入正確的模擬次數。");
+        return;
+      }
+
+      refreshColorConfigMap();
+
+      let successUnion = 0;
+      const scenarioSuccess = new Array(scenarios.length).fill(0);
+
+      for (let i = 0; i < simCount; i++) {
+        const state = runActions(initial, actions);
+
+        let unionOK = false;
+        scenarios.forEach((sc, idx) => {
+          if (checkScenario(state, sc)) {
+            scenarioSuccess[idx]++;
+            unionOK = true;
+          }
+        });
+
+        if (unionOK) successUnion++;
+      }
+
+      const probUnion = successUnion / simCount;
+      const percentUnion = (probUnion * 100).toFixed(2);
+
+      const scenarioStats = scenarios.map((sc, idx) => {
+        const prob = scenarioSuccess[idx] / simCount;
+        return {
+          name: sc.name,
+          success: scenarioSuccess[idx],
+          prob: prob,
+          percent: (prob * 100).toFixed(2),
+          simCount: simCount
+        };
+      });
+
+      const maxScenarioProb = scenarioStats.reduce(
+        (m, s) => Math.max(m, s.prob),
+        0
+      );
+
+      lastProbInfo = {
+        overall: {
+          prob: probUnion,
+          percent: percentUnion,
+          success: successUnion,
+          simCount: simCount
+        },
+        scenarios: scenarioStats,
+        maxScenarioProb
+      };
+
+      // 在畫面上顯示：整體 + 各情境，最高者加粗
+      let html = `整體聯集機率：約 ${percentUnion}% （${successUnion} / ${simCount} 次模擬成功）`;
+      html += "<br>各情境成功率：";
+      scenarioStats.forEach(s => {
+        const line = `${s.name}: 約 ${s.percent}% （${s.success} / ${simCount} 次）`;
+        if (s.prob === maxScenarioProb) {
+          html += `<br><strong>${line}</strong>`;
+        } else {
+          html += `<br>${line}`;
+        }
+      });
+      probResult.innerHTML = html;
+    });
+
+    /***********************
+     * 機率儲存區（紀錄整體 + 各情境）
+     ***********************/
+    function renderSavedProbEmpty() {
+      savedProbList.textContent = "尚未儲存任何機率。";
+    }
+
+    function handleSaveProbClick() {
+      if (!lastProbInfo) {
+        alert("請先按「計算機率」取得結果，再按「儲存機率」。");
+        return;
+      }
+
+      // 第一次存的時候，清掉預設文字
+      if (!savedProbList.querySelector(".saved-prob-row")) {
+        savedProbList.innerHTML = "";
+      }
+
+      const row = document.createElement("div");
+      row.className = "saved-prob-row";
+
+      const mainRow = document.createElement("div");
+      mainRow.className = "saved-prob-row-main";
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "saved-prob-name";
+      nameInput.placeholder = "為這次情境組合命名（例如：當前牌組配置）";
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "saved-prob-text";
+      textSpan.textContent =
+        `整體約 ${lastProbInfo.overall.percent}% ` +
+        `（${lastProbInfo.overall.success} / ${lastProbInfo.overall.simCount} 次）`;
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.textContent = "刪除";
+      deleteBtn.className = "saved-prob-delete";
+      deleteBtn.addEventListener("click", () => {
+        row.remove();
+        if (!savedProbList.querySelector(".saved-prob-row")) {
+          renderSavedProbEmpty();
+        }
+      });
+
+      mainRow.appendChild(nameInput);
+      mainRow.appendChild(textSpan);
+      mainRow.appendChild(deleteBtn);
+      row.appendChild(mainRow);
+
+      // 各情境列表
+      const scenDiv = document.createElement("div");
+      scenDiv.className = "saved-prob-scenarios";
+
+      lastProbInfo.scenarios.forEach(s => {
+        const lineDiv = document.createElement("div");
+        const text =
+          `${s.name}: 約 ${s.percent}% ` +
+          `（${s.success} / ${s.simCount} 次）`;
+        if (s.prob === lastProbInfo.maxScenarioProb && lastProbInfo.maxScenarioProb > 0) {
+          const strong = document.createElement("strong");
+          strong.textContent = text;
+          lineDiv.appendChild(strong);
+        } else {
+          lineDiv.textContent = text;
+        }
+        scenDiv.appendChild(lineDiv);
+      });
+
+      row.appendChild(scenDiv);
+      savedProbList.appendChild(row);
+    }
+
+    // 綁定儲存按鈕
+    saveProbBtn.addEventListener("click", handleSaveProbClick);
+
+    /***********************
+     * 拖曳排序（動作 & 情境條件 block）
+     ***********************/
+    let draggedBlock = null;
+
+    document.addEventListener("dragstart", (e) => {
+      const block = e.target.closest(".block");
+      if (!block) return;
+      draggedBlock = block;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", "");
+    });
+
+    document.addEventListener("dragover", (e) => {
+      const block = e.target.closest(".block");
+      if (!block || !draggedBlock) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    });
+
+    document.addEventListener("drop", (e) => {
+      const targetBlock = e.target.closest(".block");
+      if (!targetBlock || !draggedBlock) return;
+      e.preventDefault();
+      if (targetBlock === draggedBlock) {
+        draggedBlock = null;
+        return;
+      }
+
+      const container = targetBlock.parentElement;
+      if (
+        container.id !== "actionsList" &&
+        !container.classList.contains("scenario-conditions")
+      ) {
+        draggedBlock = null;
+        return;
+      }
+
+      const rect = targetBlock.getBoundingClientRect();
+      const before = e.clientY < rect.top + rect.height / 2;
+      if (before) {
+        container.insertBefore(draggedBlock, targetBlock);
+      } else {
+        container.insertBefore(draggedBlock, targetBlock.nextSibling);
+      }
+
+      const section = container.closest(".scenario-section");
+      if (section && draggedBlock.dataset.drawIndex != null) {
+        draggedBlock.dataset.drawIndex = section.dataset.drawIndex;
+      }
+
+      draggedBlock = null;
+    });
+
+    document.addEventListener("dragend", () => {
+      draggedBlock = null;
+    });
+
+    /***********************
+     * 情境 wrapper 拖曳排序 *
+     ***********************/
+    let draggedScenarioWrapper = null;
+
+    conditionsRoot.addEventListener("dragstart", (e) => {
+      const wrapper = e.target.closest(".scenario-wrapper");
+      if (!wrapper) return;
+      draggedScenarioWrapper = wrapper;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", "");
+    });
+
+    conditionsRoot.addEventListener("dragover", (e) => {
+      if (!draggedScenarioWrapper) return;
+      const target = e.target.closest(".scenario-wrapper");
+      if (!target || target === draggedScenarioWrapper) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    });
+
+    conditionsRoot.addEventListener("drop", (e) => {
+      if (!draggedScenarioWrapper) return;
+      const target = e.target.closest(".scenario-wrapper");
+      if (!target || target === draggedScenarioWrapper) {
+        draggedScenarioWrapper = null;
+        return;
+      }
+      e.preventDefault();
+      const rect = target.getBoundingClientRect();
+      const before = e.clientY < rect.top + rect.height / 2;
+      if (before) {
+        conditionsRoot.insertBefore(draggedScenarioWrapper, target);
+      } else {
+        conditionsRoot.insertBefore(draggedScenarioWrapper, target.nextSibling);
+      }
+      draggedScenarioWrapper = null;
+      refreshScenarioWrapperColors();
+    });
+
+    conditionsRoot.addEventListener("dragend", () => {
+      draggedScenarioWrapper = null;
+    });
+  </script>
+
+  <!-- 作者 / 版權區 -->
+  <div id="copyright-footer">
+    © 2025 Lin Chia-Wei — All Rights Reserved
+  </div>
+
+  <style>
+    #copyright-footer {
+      position: fixed;
+      right: 20px;
+      bottom: 10px;
+      font-size: 12px;
+      color: #888;
+      background: rgba(255, 255, 255, 0.6);
+      padding: 4px 8px;
+      border-radius: 4px;
+      pointer-events: none; /* 不影響點擊頁面其他元素 */
+    }
+  </style>
+
+</body>
+</html>
